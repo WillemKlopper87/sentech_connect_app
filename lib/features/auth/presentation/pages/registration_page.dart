@@ -5,6 +5,7 @@ import 'package:sentech_connect_app/features/auth/domain/entities/registration_d
 import 'package:sentech_connect_app/features/auth/domain/entities/user.dart';
 import 'package:sentech_connect_app/features/auth/presentation/bloc/auth_cubit.dart';
 import 'package:sentech_connect_app/features/auth/presentation/bloc/registration_cubit.dart';
+import 'package:sentech_connect_app/core/notifications/notification_service.dart';
 import 'package:sentech_connect_app/features/privacy/domain/entities/consent_record.dart';
 import 'package:sentech_connect_app/features/privacy/presentation/widgets/consent_gate.dart';
 import 'package:sentech_connect_app/l10n/l10n.dart';
@@ -76,10 +77,17 @@ class _RegistrationViewState extends State<_RegistrationView> {
   }
 
   /// Ticking "push notifications" explains the permission before the system
-  /// prompt (Android 13+) appears.
+  /// prompt (Android 13+) appears. The box only stays ticked when the device
+  /// really allows notifications: "Not now" or a refusal leaves it unticked,
+  /// so the box never says yes while Account says Push off.
   Future<void> _onPushToggled(RegistrationCubit cubit, bool enabled) async {
-    cubit.setMarketingPush(enabled);
-    if (enabled) await showNotificationRationale(context);
+    if (!enabled) {
+      cubit.setMarketingPush(false);
+      return;
+    }
+    final permission = await showNotificationRationale(context);
+    if (!mounted || cubit.isClosed) return;
+    cubit.setMarketingPush(permission == NotificationPermissionStatus.granted);
   }
 
   @override
