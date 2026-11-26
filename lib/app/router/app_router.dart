@@ -71,6 +71,7 @@ import 'package:sentech_connect_app/features/subscriber/domain/repositories/subs
 import 'package:sentech_connect_app/features/subscriber/presentation/bloc/invoice_detail_cubit.dart';
 import 'package:sentech_connect_app/features/subscriber/presentation/bloc/invoice_payment_cubit.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/kyc_repository.dart';
+import 'package:sentech_connect_app/features/subscriber/data/subscriber_presence.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/subscriber_plans_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/presentation/bloc/invoices_cubit.dart';
 import 'package:sentech_connect_app/features/subscriber/presentation/pages/invoice_detail_page.dart';
@@ -802,6 +803,7 @@ GoRouter _buildRouter(
             state.pathParameters['planId']!,
             termsVersion: () => tenantCubit?.state.config?.legal.terms,
             refreshTerms: tenantCubit?.refreshConfig,
+            onSignedUp: locator<SubscriberPresence>().markSubscriber,
           ),
           child: SignupPage(
             // Leave the sign-up for the services list first, so Back from the

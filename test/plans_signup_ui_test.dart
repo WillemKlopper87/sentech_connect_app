@@ -413,6 +413,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The demo account lookup has a short simulated delay before the group appears.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       expect(find.text('Monthly plans'), findsOneWidget);
     });
 

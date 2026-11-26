@@ -79,6 +79,7 @@ class SignupCubit extends Cubit<SignupState> {
     required this.termsVersion,
     String Function()? newKey,
     this.refreshTerms,
+    this.onSignedUp,
   }) : _newKey = newKey ?? newIdempotencyKey,
        super(const SignupState()) {
     load();
@@ -97,6 +98,9 @@ class SignupCubit extends Cubit<SignupState> {
   /// Called once per refused submit on `consent_version_outdated`, never
   /// repeatedly: the customer decides about the next attempt.
   final Future<bool> Function()? refreshTerms;
+
+  /// Called once a sign-up succeeded (the customer is a subscriber from now on).
+  final void Function()? onSignedUp;
 
   String? _key;
 
@@ -165,6 +169,7 @@ class SignupCubit extends Cubit<SignupState> {
     );
     if (isClosed) return;
     if (result case Right(value: final signup)) {
+      onSignedUp?.call();
       // The draft (address) leaves memory with the form.
       emit(SignupState(phase: SignupPhase.done, plan: state.plan, result: signup));
       return;

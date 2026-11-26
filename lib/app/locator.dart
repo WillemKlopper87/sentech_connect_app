@@ -60,6 +60,7 @@ import 'package:sentech_connect_app/features/subscriber/data/repositories/mock_i
 import 'package:sentech_connect_app/features/subscriber/data/repositories/mock_subscriber_plans_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/data/repositories/mock_subscriber_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/invoice_repository.dart';
+import 'package:sentech_connect_app/features/subscriber/data/subscriber_presence.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/subscriber_plans_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/subscriber_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/data/kyc/plugin_id_image_picker.dart';
@@ -182,6 +183,10 @@ void _registerPlatformServices(CrashReporter? crashReporter) {
   locator.registerLazySingleton<PendingRedeemKeys>(() => PendingRedeemKeys());
   locator.registerLazySingleton<PendingLeadKeys>(() => PendingLeadKeys());
   locator.registerLazySingleton<PendingTicketKeys>(() => PendingTicketKeys());
+  // Whether the customer is a subscriber, asked once per session (cleared on sign-out by the wiper).
+  locator.registerLazySingleton<SubscriberPresence>(
+    () => SubscriberPresence(locator<SubscriberRepository>(), locator<SubscriberPlansRepository>()),
+  );
   locator.registerLazySingleton<PersonalDataWiper>(
     () => DefaultPersonalDataWiper(
       registration: locator(),
@@ -192,6 +197,7 @@ void _registerPlatformServices(CrashReporter? crashReporter) {
       pendingRedeemKeys: locator(),
       pendingLeadKeys: locator(),
       pendingTicketKeys: locator(),
+      subscriberPresence: locator(),
       onDemoReset: locator<AppEnvironment>().isDemo
           ? () {
               (locator<CreditsRepository>() as MockCreditsRepository).reset();

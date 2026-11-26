@@ -16,6 +16,7 @@ import 'package:sentech_connect_app/features/passes/presentation/bloc/passes_cub
 import 'package:sentech_connect_app/features/passes/domain/usage_alert_scheduler.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/invoice_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/kyc_repository.dart';
+import 'package:sentech_connect_app/features/subscriber/data/subscriber_presence.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/repositories/subscriber_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/presentation/home/home_overview_cubit.dart';
 import 'package:sentech_connect_app/features/subscriber/subscriber_gate.dart';
@@ -113,6 +114,7 @@ class _MainShellState extends State<MainShell> {
     locator<SubscriberRepository>(),
     locator<InvoiceRepository>(),
     locator<KycRepository>(),
+    presence: locator<SubscriberPresence>(),
   );
 
   bool _subscriberOn() {

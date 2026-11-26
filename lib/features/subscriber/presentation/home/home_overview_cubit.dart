@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sentech_connect_app/core/error/failure.dart';
+import 'package:sentech_connect_app/features/subscriber/data/subscriber_presence.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/entities/kyc.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/entities/subscriber_invoice.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/entities/subscriber_service.dart';
@@ -50,12 +51,15 @@ class HomeOverviewState extends Equatable {
 /// check status. Each source loads on its own, so one failing never blanks
 /// the others. Passes come from the existing `PassesCubit`.
 class HomeOverviewCubit extends Cubit<HomeOverviewState> {
-  HomeOverviewCubit(this._subscribers, this._invoices, this._kyc)
+  HomeOverviewCubit(this._subscribers, this._invoices, this._kyc, {this._presence})
     : super(const HomeOverviewState());
 
   final SubscriberRepository _subscribers;
   final InvoiceRepository _invoices;
   final KycRepository _kyc;
+
+  /// When given, a customer who is not a subscriber costs one remembered call instead of three 404s.
+  final SubscriberPresence? _presence;
   bool _started = false;
 
   /// Loads once; later calls (screen rebuilds) do nothing. Use [load] to refresh.
@@ -65,6 +69,20 @@ class HomeOverviewCubit extends Cubit<HomeOverviewState> {
   /// arrives, and a failed refresh keeps it.
   Future<void> load() async {
     _started = true;
+    // Not a subscriber (remembered for the session): nothing to ask, and the sections read as the
+    // 404 `subscriber_not_found` used to make them. An unreadable answer loads everything as before.
+    if (await _presence?.isSubscriber() == false) {
+      if (isClosed) return;
+      emit(
+        const HomeOverviewState(
+          services: HomeSection(load: HomeLoad.loaded, data: []),
+          openInvoices: HomeSection(load: HomeLoad.loaded, data: []),
+          kyc: HomeSection(load: HomeLoad.failure, failure: SubscriberNotFoundFailure()),
+        ),
+      );
+      return;
+    }
+    if (isClosed) return;
     await Future.wait([loadServices(), loadInvoices(), loadKyc()]);
   }
 
