@@ -49,12 +49,16 @@ class _ScriptedInvoices implements InvoiceRepository {
   int getCalls = 0;
   Completer<void>? startGate;
 
+  /// When set, a poll never answers until this completes (a hung connection).
+  Completer<void>? getGate;
+
   @override
   Future<Either<Failure, List<SubscriberInvoice>>> list({bool openOnly = false}) async => const Right([]);
 
   @override
   Future<Either<Failure, SubscriberInvoice>> get(String id) async {
     getCalls++;
+    await getGate?.future;
     final next = polls.isEmpty ? const Right<Failure, InvoiceStatus>(InvoiceStatus.open) : polls.removeAt(0);
     return next.map(_invoice);
   }
@@ -76,15 +80,86 @@ void main() {
     keyCounter = 0;
   });
 
-  InvoicePaymentCubit cubit(_ScriptedInvoices invoices, {FakeSubscriberRepository? subscriber, List<Duration>? delays}) =>
-      InvoicePaymentCubit(
+  InvoicePaymentCubit cubit(
+    _ScriptedInvoices invoices, {
+    FakeSubscriberRepository? subscriber,
+    List<Duration>? delays,
+    Duration? pollTimeout,
+    DateTime Function()? now,
+  }) => InvoicePaymentCubit(
+    invoices,
+    subscriber ?? FakeSubscriberRepository(),
+    'inv1',
+    pollDelays: delays ?? defaultPollDelays,
+    wait: (d) async => waits.add(d),
+    newKey: () => 'key-${++keyCounter}',
+    pollTimeout: pollTimeout ?? const Duration(seconds: 15),
+    now: now,
+  );
+
+  group('a payment that never settles or never confirms (integration check A3)', () {
+    test('the wait is bounded by a deadline even when the schedule is long (fake clock, 90 s)', () async {
+      var clock = DateTime.utc(2026, 11, 26, 10);
+      final invoices = _ScriptedInvoices();
+      final c = InvoicePaymentCubit(
         invoices,
-        subscriber ?? FakeSubscriberRepository(),
+        FakeSubscriberRepository(),
         'inv1',
-        pollDelays: delays ?? defaultPollDelays,
-        wait: (d) async => waits.add(d),
-        newKey: () => 'key-${++keyCounter}',
+        pollDelays: List.filled(60, const Duration(seconds: 10)),
+        wait: (d) async => clock = clock.add(d),
+        now: () => clock,
       );
+      await c.pay();
+      await c.handoffFinished();
+      expect(c.state.status, InvoicePaymentStatus.stillPending);
+      expect(invoices.getCalls, lessThanOrEqualTo(9), reason: 'no more than about 90 s of polling');
+      expect(c.state.status, isNot(InvoicePaymentStatus.confirming));
+      await c.close();
+    });
+
+    test('a poll that never answers is given up on, so the wait still ends', () async {
+      final invoices = _ScriptedInvoices()..getGate = Completer<void>();
+      final c = cubit(invoices, delays: const [Duration.zero, Duration(seconds: 1)], pollTimeout: const Duration(milliseconds: 20));
+      await c.pay();
+      await c.handoffFinished();
+      expect(c.state.status, InvoicePaymentStatus.stillPending);
+      expect(invoices.getCalls, 2);
+      await c.close();
+    });
+
+    test('a failed confirm (the test-payment call failed) goes back to Pay with the reason, never to a spinner', () async {
+      final c = cubit(_ScriptedInvoices());
+      await c.pay();
+      expect(c.state.status, InvoicePaymentStatus.handoff);
+      await c.handoffFailed(const NotFoundFailure());
+      expect(c.state.status, InvoicePaymentStatus.payFailed);
+      expect(c.state.failure, isA<NotFoundFailure>());
+      await c.pay();
+      expect(c.state.status, InvoicePaymentStatus.handoff, reason: 'Pay works again');
+      await c.close();
+    });
+
+    test('a declined payment goes back to Pay with a plain "not completed" failure and no polling', () async {
+      final invoices = _ScriptedInvoices();
+      final c = cubit(invoices);
+      await c.pay();
+      await c.handoffDeclined();
+      expect(c.state.status, InvoicePaymentStatus.payFailed);
+      expect((c.state.failure as ValidationFailure).code, 'payment_failed');
+      expect(invoices.getCalls, 0);
+      await c.close();
+    });
+
+    test('closing the payment sheet without choosing goes back to Pay and does not poll', () async {
+      final invoices = _ScriptedInvoices();
+      final c = cubit(invoices);
+      await c.pay();
+      await c.handoffAbandoned();
+      expect(c.state.status, InvoicePaymentStatus.idle);
+      expect(invoices.getCalls, 0);
+      await c.close();
+    });
+  });
 
   test('starts with a key, hands off, then polls the invoice until the server says paid', () async {
     final invoices = _ScriptedInvoices(polls: [

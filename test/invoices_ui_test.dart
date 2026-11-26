@@ -13,6 +13,7 @@ import 'package:sentech_connect_app/core/network/tenant_context.dart';
 import 'package:sentech_connect_app/features/auth/domain/entities/user.dart';
 import 'package:sentech_connect_app/features/auth/presentation/bloc/auth_cubit.dart';
 import 'package:sentech_connect_app/features/cart/presentation/bloc/cart_cubit.dart';
+import 'package:sentech_connect_app/features/catalog_checkout/data/dev_payment_simulator.dart';
 import 'package:sentech_connect_app/features/catalog_checkout/domain/entities/payment_handoff.dart';
 import 'package:sentech_connect_app/features/subscriber/data/repositories/mock_invoice_repository.dart';
 import 'package:sentech_connect_app/features/subscriber/domain/entities/subscriber_invoice.dart';
@@ -60,6 +61,18 @@ Future<TenantCubit> _tenant(WidgetTester tester, {required bool moduleOn}) async
 }
 
 /// Lists and details come from settable results.
+class _Simulator implements DevPaymentSimulator {
+  _Simulator(this.result);
+  final Either<Failure, String> result;
+  int calls = 0;
+
+  @override
+  Future<Either<Failure, String>> simulate({required String paymentId, required bool accepted}) async {
+    calls++;
+    return result;
+  }
+}
+
 class _Invoices implements InvoiceRepository {
   Either<Failure, List<SubscriberInvoice>> listResult = const Right([]);
   Either<Failure, SubscriberInvoice>? getResult;
@@ -203,7 +216,7 @@ void main() {
   group('InvoiceDetailPage', () {
     late _Invoices repo;
 
-    Future<void> pump(WidgetTester tester, {InvoiceRepository? payments, SubscriberRepository? subscriber}) async {
+    Future<void> pump(WidgetTester tester, {InvoiceRepository? payments, SubscriberRepository? subscriber, DevPaymentSimulator? simulator}) async {
       final detail = InvoiceDetailCubit(repo, 'inv1');
       final pay = InvoicePaymentCubit(
         payments ?? repo,
@@ -216,7 +229,7 @@ void main() {
       addTearDown(pay.close);
       await tester.pumpWidget(
         _app(
-          const InvoiceDetailPage(),
+          InvoiceDetailPage(devSimulator: simulator),
           providers: [BlocProvider<InvoiceDetailCubit>.value(value: detail), BlocProvider<InvoicePaymentCubit>.value(value: pay)],
         ),
       );
@@ -316,6 +329,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Your provider collects payment for this invoice directly.'), findsOneWidget);
       expect(find.byKey(const ValueKey('pay-invoice')), findsNothing);
+    });
+
+    final fakeHandoff = PaymentHandoff(
+      paymentId: 'pay1',
+      reference: 'SC1',
+      gateway: PaymentHandoff.fakeGateway,
+      method: PaymentHandoffMethod.get,
+      url: Uri.parse('http://localhost:8000/fake'),
+      amountCents: 19900,
+    );
+
+    testWidgets('a failed test-payment call restores Pay instead of waiting on "Confirming" forever', (tester) async {
+      repo.getResult = Right(_inv());
+      repo.checkoutResult = Right(fakeHandoff);
+      final simulator = _Simulator(const Left(NotFoundFailure()));
+      await pump(tester, simulator: simulator);
+      await tester.tap(find.byKey(const ValueKey('pay-invoice')));
+      await tester.pump(); // the Pay button spins while the sheet is open, so pumpAndSettle never settles
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Approve test payment'));
+      await tester.pumpAndSettle();
+      expect(simulator.calls, 1);
+      expect(find.textContaining('Confirming your payment'), findsNothing);
+      expect(find.byKey(const ValueKey('pay-invoice')), findsOneWidget);
+    });
+
+    testWidgets('a declined test payment says so and restores Pay', (tester) async {
+      repo.getResult = Right(_inv());
+      repo.checkoutResult = Right(fakeHandoff);
+      await pump(tester, simulator: _Simulator(const Right('declined')));
+      await tester.tap(find.byKey(const ValueKey('pay-invoice')));
+      await tester.pump(); // the Pay button spins while the sheet is open, so pumpAndSettle never settles
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Decline test payment'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Confirming your payment'), findsNothing);
+      expect(find.textContaining('You have not been charged'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pay-invoice')), findsOneWidget);
+    });
+
+    testWidgets('no answer in the waiting window shows plain words with Check again and Pay again', (tester) async {
+      repo.getResult = Right(_inv());
+      repo.checkoutResult = Right(fakeHandoff);
+      await pump(tester, simulator: _Simulator(const Right('accepted')));
+      await tester.tap(find.byKey(const ValueKey('pay-invoice')));
+      await tester.pump(); // the Pay button spins while the sheet is open, so pumpAndSettle never settles
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Approve test payment'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Confirming your payment'), findsNothing);
+      expect(find.textContaining('not heard back'), findsOneWidget);
+      expect(find.text('Check again'), findsOneWidget);
+      expect(find.text('Pay again'), findsOneWidget);
     });
 
     testWidgets('a failed start shows the failure and Pay can be tried again', (tester) async {

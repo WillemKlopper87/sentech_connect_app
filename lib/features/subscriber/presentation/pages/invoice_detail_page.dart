@@ -33,10 +33,20 @@ class InvoiceDetailPage extends StatelessWidget {
     final simulator = devSimulator;
     if (handoff.isFakeGateway && kDebugMode && simulator != null) {
       final approve = await showFakeGatewaySheet(context, handoff);
-      if (approve != null) {
-        await simulator.simulate(paymentId: handoff.paymentId, accepted: approve);
+      if (approve == null) {
+        await cubit.handoffAbandoned();
+        return;
       }
-      await cubit.handoffFinished();
+      final result = await simulator.simulate(paymentId: handoff.paymentId, accepted: approve);
+      // A failed test-payment call, or a decline, will never produce a payment to wait for.
+      final failure = result.match((f) => f, (_) => null);
+      if (failure != null) {
+        await cubit.handoffFailed(failure);
+      } else if (!approve) {
+        await cubit.handoffDeclined();
+      } else {
+        await cubit.handoffFinished();
+      }
       return;
     }
     await Navigator.of(context).push<bool>(

@@ -90,11 +90,30 @@ class InvoicePaymentCubit extends Cubit<InvoicePaymentState> {
     this._pollDelays = defaultPollDelays,
     Future<void> Function(Duration)? wait,
     String Function()? newKey,
+    this.maxConfirmWait = defaultMaxConfirmWait,
+    this.pollTimeout = defaultPollTimeout,
+    DateTime Function()? now,
   }) : _wait = wait ?? ((d) => Future<void>.delayed(d)),
        _newKey = newKey ?? newIdempotencyKey,
+       _now = now ?? DateTime.now,
        super(const InvoicePaymentState());
 
   static const handoffInvalidCode = PaymentCubit.handoffInvalidCode;
+
+  /// The longest the "Confirming your payment" state may last, whatever the poll schedule says.
+  static const defaultMaxConfirmWait = Duration(seconds: 90);
+
+  /// One poll that gets no answer in this long counts as "no answer yet" (the wait then moves on).
+  static const defaultPollTimeout = Duration(seconds: 15);
+
+  static const _declined = ValidationFailure(
+    'The payment was not completed. You have not been charged.',
+    'payment_failed',
+  );
+
+  final Duration maxConfirmWait;
+  final Duration pollTimeout;
+  final DateTime Function() _now;
 
   final InvoiceRepository _invoices;
   final SubscriberRepository _subscriber;
@@ -161,6 +180,22 @@ class InvoicePaymentCubit extends Cubit<InvoicePaymentState> {
     await _confirm();
   }
 
+  /// The gateway page was closed without a choice (nothing was paid): back to Pay, no waiting.
+  Future<void> handoffAbandoned() async {
+    if (isClosed || state.status != InvoicePaymentStatus.handoff) return;
+    emit(const InvoicePaymentState());
+  }
+
+  /// The payment could not be completed (for example the test-payment call failed): back to Pay
+  /// with the reason, instead of a spinner that waits for a payment that will never arrive.
+  Future<void> handoffFailed(Failure failure) async {
+    if (isClosed || state.status != InvoicePaymentStatus.handoff) return;
+    emit(InvoicePaymentState(status: InvoicePaymentStatus.payFailed, failure: failure));
+  }
+
+  /// The customer declined at the gateway: nothing was charged, so say so and offer Pay again.
+  Future<void> handoffDeclined() => handoffFailed(_declined);
+
   Future<void> checkAgain() async {
     if (isClosed || state.status != InvoicePaymentStatus.stillPending) return;
     await _confirm();
@@ -168,12 +203,17 @@ class InvoicePaymentCubit extends Cubit<InvoicePaymentState> {
 
   Future<void> _confirm() async {
     emit(state.copyWith(status: InvoicePaymentStatus.confirming));
+    final started = _now();
     for (final delay in _pollDelays) {
       await _wait(delay);
       if (isClosed) return;
-      final result = await _invoices.get(invoiceId);
+      if (_now().difference(started) > maxConfirmWait) break;
+      // A poll that hangs is not an answer either.
+      final result = await _invoices
+          .get(invoiceId)
+          .timeout(pollTimeout, onTimeout: () => const Left(NetworkFailure()));
       if (isClosed) return;
-      // An offline blip is not an answer: keep waiting, bounded by the schedule.
+      // An offline blip is not an answer: keep waiting, bounded by the schedule and the deadline.
       final invoice = result.match((_) => null, (i) => i);
       if (invoice == null) continue;
       switch (invoice.status) {
