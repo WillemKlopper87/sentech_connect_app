@@ -383,3 +383,34 @@ It compares the saved snapshot (`test/contract/openapi.json`) with the given pla
 **Tests.** `test/contract/check_contract_drift_test.dart` runs the tool on small documents in `test/contract/drift_fixtures/` (one per detection: removed operation, new required parameter, new required body field, removed response field, changed type, removed request enum value, added response enum value, new optional field, new customer route, new admin route, unchanged, bad input), on the snapshot against itself (no BREAKING), and, when `C:\tmp\g6\apps\api\openapi.json` exists, on that older platform copy (must not crash; skipped otherwise).
 
 **Last run, 26 November 2026**, platform `bec7a9b4` (`apps/api/openapi.json`, 555 paths) against the saved snapshot (548 paths): 60 used operations checked; BREAKING 0, RISK 0, ADDITIVE 0, new customer-facing routes 0 (exit 0). The platform's 8 new operations since the snapshot are all under `/v1/admin` (stock capture) and are not listed.
+
+## Integration check 26 Nov 2026
+
+The app (prod flavor, Flutter web debug, 390x844) was run against the platform's local demo stack (fake SMS, payments and gazetteer). Local only: nothing live, no real credentials. Evidence is kept outside the repository.
+
+**Verified against the real API (all eight journeys worked end to end):** sign-in by phone; Rewards (balance, check-in, missions, redeem, the pass appears); Support tickets (list, reply, new, close); Coverage (search, result card, Notify me, leave the list); subscriber and 5G screens; Account export and delete; module gating with and without modules; 401 refresh, idempotency and error copy. No 5xx in the API log, and no contract mismatch crashed a screen or produced an empty one. Only the fields the app reads were compared, not every response field against the OpenAPI schema. Not checked: real Android and iOS, the Turnstile web view, push, biometrics, scan, real map tiles, "Use my current location", buying a hotspot pass and voucher redeem, subscriber sign-up, change plan, cancel, ID check, 5G "Buy more data", replying to a solved ticket, the staff console, a release build.
+
+**App findings, fixed on `fix/app-integration-findings`** (one commit each, test first):
+
+| Finding | What changed |
+|---|---|
+| A1 pass cards read "0 MB left of 0 MB" on web | `pass_summary.dart` clamped with `1 << 60` and `1 << 62`, which are 0 in a JavaScript build (shifts are 32-bit). Now plain doubles and `math.min`/`math.max`. `test/web_safe_literals_test.dart` also fails on any `<<` of 32 or more in `lib/`; there is no other shift, no literal above 2^53 and no bit operation in `lib/`. |
+| A2 own ticket message unreadable | The customer's bubble used the default dark text on the brand fill. Text and icon now use `onPrimaryContainer` (and `onSurface` on the support bubble); a test checks every text and icon in both bubbles at 4.5:1, light and dark. |
+| A3 "Confirming your payment" for ever | The invoice wait is bounded (90 s deadline on top of the poll schedule, 15 s per poll). A failed test-payment call, a decline or a closed payment sheet goes straight back to Pay (with the reason) instead of polling; when no confirmation arrives in the window the page says so with Check again and Pay again. Order payments (`PaymentCubit`) were not changed. |
+| A4 push box ticked after "Not now" | The box starts unticked (it always did) and now only stays ticked when the device really allows notifications; "Not now" or a refusal leaves it unticked. A test asserts every consent, marketing and push box starts unticked. Consent wording was not changed. |
+| A5 Home internet group for hotspot-only customers | The group shows only when the customer has a subscriber account or the provider has at least one plan (`SubscriberPresence`: one `GET /v1/me/subscriber`, one plans call at most, remembered for the session, cleared by the personal-data wiper on sign-out, set to yes after a sign-up). An unreadable answer shows the group as before. |
+| P4 three 404s on every Home load | The same presence answer gates Home: a non-subscriber costs one remembered `/v1/me/subscriber` call instead of services, open invoices and ID check (three 404 `subscriber_not_found`) on every load. A subscriber is unchanged. |
+| P6 house-number copy | "We could not find that house number" only when the query held a digit; otherwise the neutral "These results are for the area." (new key `coverageResultsForArea`, English in af and zu, listed in `docs/L10N_NEEDS_NATIVE_REVIEW.md`). |
+
+**Platform follow-ups, tracked elsewhere (not app work):**
+
+- P1 (high for UAT): the sign-in code budget is tiny (`otp_per_phone_per_ip_per_hour` = 5, 3 live challenges per phone): about five sign-ins from one IP lock a tester out for up to an hour, and restarting redis does not clear it. Wanted: a higher per-IP budget in the dev/UAT overlay only, a documented reset helper, a UAT guide note.
+- P2 (high for UAT): `POST /v1/dev/payments/{id}/simulate` answers 404 for a subscriber-invoice payment (its SQL joins orders), and `demo-up.sh pay <phone>` also finds nothing; only the pay-link token in the fake SMS works. Wanted: the dev route and `pay PHONE` handle invoice payments.
+- P3 (medium): the UAT provider has no legal links (`branding.legal_urls` null), so terms and sign-up show "Terms link is unavailable". Seed the six legal links like the Demo ISP.
+- P4 (low, platform side): the 404 `subscriber_not_found` for a non-subscriber is normal, but the app no longer repeats it on every Home load.
+- P5 (low): `/me/subscriber/services/{id}/data` sends `period_start` as a UTC date next to a local `cycle_end`; send local dates for both.
+- P7 (low): an unknown ticket reference (`GET /v1/me/tickets/TKT-DOESNOTEXIST`) answers 422 instead of 404.
+- Seed gap S2: UAT Customer 05 has 14 credits and the smallest pack costs 50; seed at least 60.
+- Export gap (privacy, to assess): `GET /v1/me/export` includes profile, consents, orders, payments, entitlements, vouchers, credits and subscriber, but no tickets or waitlist/lead data (not verified for a customer who has tickets).
+
+Environment limits of the check: a release web build cannot reach a local `http://` API and the API sends no CORS headers (browser security was disabled); debug web pulls CanvasKit, fonts and map tiles from public CDNs; the Johannesburg midnight boundary and credit expiry jobs were not exercised. The Sentech logo on UAT screens (`logo_url` null) is probably intended.
