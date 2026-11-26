@@ -47,6 +47,29 @@ void main() {
     expect(s.tier, UsageTier.critical);
     expect(s.fractionLeft, 0);
   });
+  test('large byte counts give the right left-of-total (web-safe, no shift clamps)', () {
+    // 5120 MB cap, 1792 MB (1879048192 bytes) used: 3328 MB = 3.25 GB left, 65% left.
+    final s = PassSummary.of(
+      pass(dataMb: 5120, usedBytes: 1879048192),
+      en,
+      now: t0,
+      localeTag: 'en',
+    );
+    expect(s.capText, 'of 5 GB');
+    expect(s.headline, '3.3 GB left');
+    expect(s.fractionLeft, closeTo(0.65, 1e-9));
+    expect(s.tier, UsageTier.plenty);
+  });
+  test('absurd used bytes still clamp to zero left, not NaN', () {
+    final s = PassSummary.of(
+      pass(dataMb: 1024, usedBytes: 9007199254740991),
+      en,
+      now: t0,
+      localeTag: 'en',
+    );
+    expect(s.headline, '0 MB left');
+    expect(s.fractionLeft, 0);
+  });
   test('zero cap does not divide by zero', () {
     expect(
       () => PassSummary.of(pass(dataMb: 0), en, now: t0, localeTag: 'en'),

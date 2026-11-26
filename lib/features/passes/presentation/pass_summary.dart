@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:sentech_connect_app/features/passes/domain/entities/pass.dart';
 import 'package:sentech_connect_app/features/passes/presentation/pass_format.dart';
@@ -42,11 +44,10 @@ class PassSummary {
         effectiveStatus == PassStatus.revoked;
     final remaining = p.expiresAt.difference(now);
     final capped = p.dataMb != null;
-    final cap = (p.dataMb ?? 0).clamp(0, 1 << 60);
-    final left = (cap - p.usedBytes.clamp(0, 1 << 62) / (1024 * 1024)).clamp(
-      0,
-      cap,
-    );
+    // Plain doubles and min/max: `1 << 60` style clamps are 0 in a JavaScript build (shifts are 32-bit).
+    final cap = math.max(0, p.dataMb ?? 0).toDouble();
+    final usedMb = math.max(0, p.usedBytes).toDouble() / (1024 * 1024);
+    final left = math.min(cap, math.max(0.0, cap - usedMb));
     final fraction = ended || suspended || !capped || cap == 0
         ? null
         : (left / cap).clamp(0, 1).toDouble();
