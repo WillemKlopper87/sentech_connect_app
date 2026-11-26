@@ -217,13 +217,17 @@ class _MessageBubble extends StatelessWidget {
     final mine = message.author == TicketAuthor.you;
     final author = ticketAuthorLabel(l10n, message.author);
     final body = message.body ?? l10n.ticketsMessageRemoved;
+    // The customer's bubble is filled with the brand colour: its text must use the matching "on" colour
+    // (the default text colour is dark on a dark fill).
+    final fill = mine ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest;
+    final fg = mine ? theme.colorScheme.onPrimaryContainer : theme.colorScheme.onSurface;
     return Semantics(
       container: true,
       label: '$author, ${ticketDateTime(tag, message.createdAt)}. $body',
       excludeSemantics: true,
       child: Card(
         margin: const EdgeInsets.only(bottom: 8),
-        color: mine ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
+        color: fill,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
@@ -233,15 +237,15 @@ class _MessageBubble extends StatelessWidget {
                 spacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(mine ? Icons.person_outline : Icons.support_agent_outlined, size: 16),
-                  Text(author, style: theme.textTheme.labelLarge),
-                  Text(ticketDateTime(tag, message.createdAt), style: theme.textTheme.bodySmall),
+                  Icon(mine ? Icons.person_outline : Icons.support_agent_outlined, size: 16, color: fg),
+                  Text(author, style: theme.textTheme.labelLarge?.copyWith(color: fg)),
+                  Text(ticketDateTime(tag, message.createdAt), style: theme.textTheme.bodySmall?.copyWith(color: fg)),
                 ],
               ),
               const SizedBox(height: 6),
               Text(
                 body,
-                style: message.body == null ? theme.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic) : theme.textTheme.bodyMedium,
+                style: theme.textTheme.bodyMedium?.copyWith(color: fg, fontStyle: message.body == null ? FontStyle.italic : null),
               ),
             ],
           ),
