@@ -3371,6 +3371,9 @@ class AppLocalizationsAf extends AppLocalizations {
       'We could not find that house number, so these results are for the street.';
 
   @override
+  String get coverageResultsForArea => 'These results are for the area.';
+
+  @override
   String get coverageMatchedArea =>
       'We could not find that street, so these results are for the area.';
 

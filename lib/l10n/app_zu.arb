@@ -2938,6 +2938,8 @@
   "@coverageNoAddressMatches": {"description": "Message when the platform's address search found nothing. The platform's own wording (key coverage.results.none), left in English for af and zu like the platform does."},
   "coverageMatchedStreet": "We could not find that house number, so these results are for the street.",
   "@coverageMatchedStreet": {"description": "Note above address results when the platform matched the street but not the house number (key coverage.address.matched_street). English for af and zu."},
+  "coverageResultsForArea": "These results are for the area.",
+  "@coverageResultsForArea": {"description": "Neutral note above address results when the platform matched the street and the customer typed no house number (so nothing was missed). English for af and zu."},
   "coverageMatchedArea": "We could not find that street, so these results are for the area.",
   "@coverageMatchedArea": {"description": "Note above address results when the platform matched only the area (key coverage.address.matched_area). English for af and zu."},
   "coverageSearchRateLimited": "Too many searches. Please wait a moment and try again.",

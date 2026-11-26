@@ -128,6 +128,37 @@ void main() {
     expect(find.textContaining('could not find that house number'), findsOneWidget);
   });
 
+  testWidgets('a street-level match with no house number typed does not claim a number was missing (P6)', (tester) async {
+    repo.searchResult = const Right(
+      AddressSearchResult(
+        matches: [GeocodeMatch(label: 'Lifalethu Avenue, eMbalenhle', lat: -26.5, lon: 29.1, precision: MatchPrecision.street)],
+        matched: MatchPrecision.street,
+      ),
+    );
+    await pump(tester);
+    await tester.enterText(find.byType(TextField), 'Lifalethu Avenue, eMbalenhle');
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+    expect(find.textContaining('house number'), findsNothing);
+    expect(find.text('These results are for the area.'), findsOneWidget);
+    expect(find.text('Lifalethu Avenue, eMbalenhle'), findsWidgets);
+  });
+
+  testWidgets('a number typed anywhere in the query (a flat or unit number too) keeps the house-number line', (tester) async {
+    repo.searchResult = const Right(
+      AddressSearchResult(
+        matches: [GeocodeMatch(label: 'Lifalethu Avenue, eMbalenhle', lat: -26.5, lon: 29.1, precision: MatchPrecision.street)],
+        matched: MatchPrecision.street,
+      ),
+    );
+    await pump(tester);
+    await tester.enterText(find.byType(TextField), 'Lifalethu Avenue 12');
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+    expect(find.textContaining('could not find that house number'), findsOneWidget);
+    expect(find.text('These results are for the area.'), findsNothing);
+  });
+
   testWidgets('address search off on the platform says so and leaves the location button and the map working', (tester) async {
     repo.searchResult = const Left(AddressSearchUnavailableFailure());
     await pump(tester);

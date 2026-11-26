@@ -13,18 +13,22 @@ enum AddressSearchStatus { idle, searching, results, none, unavailable, rateLimi
 /// The state never holds the typed text: only the platform's matches (personal
 /// data, in memory, printed redacted) and how the search went.
 class AddressSearchState extends Equatable {
-  const AddressSearchState({this.status = AddressSearchStatus.idle, this.matches = const [], this.matched, this.failure, this.retryAt});
+  const AddressSearchState({this.status = AddressSearchStatus.idle, this.matches = const [], this.matched, this.typedHouseNumber = false, this.failure, this.retryAt});
 
   final AddressSearchStatus status;
   final List<GeocodeMatch> matches;
 
   /// The step of the platform's ladder that matched (`street` or `area` mean the house number was not found).
   final MatchPrecision? matched;
+
+  /// Whether the query held a digit (a house, flat or unit number). Only this fact is kept, never the text:
+  /// "we could not find that house number" is said only when a number was typed.
+  final bool typedHouseNumber;
   final Failure? failure;
   final DateTime? retryAt;
 
   @override
-  List<Object?> get props => [status, matches, matched, failure, retryAt];
+  List<Object?> get props => [status, matches, matched, typedHouseNumber, failure, retryAt];
 
   @override
   String toString() => 'AddressSearchState(${status.name}, ${matches.length} matches)';
@@ -116,7 +120,7 @@ class AddressSearchCubit extends Cubit<AddressSearchState> {
         emit(
           found.matches.isEmpty
               ? const AddressSearchState(status: AddressSearchStatus.none)
-              : AddressSearchState(status: AddressSearchStatus.results, matches: found.matches, matched: found.matched),
+              : AddressSearchState(status: AddressSearchStatus.results, matches: found.matches, matched: found.matched, typedHouseNumber: query.contains(RegExp(r'\d'))),
         );
       case Left(value: final failure):
         // A failed query is asked again on the next keystroke or after a retry.

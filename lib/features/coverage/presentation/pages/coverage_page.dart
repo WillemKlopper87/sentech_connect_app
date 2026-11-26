@@ -291,7 +291,8 @@ class _Suggestions extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (state.matched == MatchPrecision.street) note(l10n.coverageMatchedStreet),
+                if (state.matched == MatchPrecision.street)
+                  note(state.typedHouseNumber ? l10n.coverageMatchedStreet : l10n.coverageResultsForArea),
                 if (state.matched == MatchPrecision.area) note(l10n.coverageMatchedArea),
                 for (final match in state.matches)
                   ListTile(

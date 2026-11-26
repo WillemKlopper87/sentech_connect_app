@@ -586,6 +586,7 @@ Counsel-gated copy to settle before release: the waiting-list consent text and i
 | `coverageNoAddressMatches` | We could not find that address. Try a street name and suburb. |
 | `coverageMatchedStreet` | We could not find that house number, so these results are for the street. |
 | `coverageMatchedArea` | We could not find that street, so these results are for the area. |
+| `coverageResultsForArea` | These results are for the area. |
 | `coverageSearchRateLimited` | Too many searches. Please wait a moment and try again. |
 | `coverageLocationExplain` | We use your phone's location once to check coverage here. It is sent to your provider only and is not saved. |
 | `coverageOptionCoveredHeading` | {technology}: predicted coverage |

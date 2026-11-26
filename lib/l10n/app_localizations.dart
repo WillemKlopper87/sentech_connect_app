@@ -5680,6 +5680,12 @@ abstract class AppLocalizations {
   /// **'We could not find that house number, so these results are for the street.'**
   String get coverageMatchedStreet;
 
+  /// Neutral note above address results when the platform matched the street and the customer typed no house number (so nothing was missed). English for af and zu.
+  ///
+  /// In en, this message translates to:
+  /// **'These results are for the area.'**
+  String get coverageResultsForArea;
+
   /// Note above address results when the platform matched only the area (key coverage.address.matched_area). English for af and zu.
   ///
   /// In en, this message translates to:
