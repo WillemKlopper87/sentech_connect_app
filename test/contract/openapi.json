@@ -99141,7 +99141,6 @@
             "name": "reference",
             "required": true,
             "schema": {
-              "pattern": "^[A-Z]{3}-[A-Z0-9]{8}$",
               "title": "Reference",
               "type": "string"
             }
@@ -99244,7 +99243,6 @@
             "name": "reference",
             "required": true,
             "schema": {
-              "pattern": "^[A-Z]{3}-[A-Z0-9]{8}$",
               "title": "Reference",
               "type": "string"
             }
@@ -99347,7 +99345,6 @@
             "name": "reference",
             "required": true,
             "schema": {
-              "pattern": "^[A-Z]{3}-[A-Z0-9]{8}$",
               "title": "Reference",
               "type": "string"
             }
